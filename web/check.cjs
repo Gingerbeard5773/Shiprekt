@@ -113,6 +113,51 @@ test('Cross the harpoon line and return',()=>{
  const b=enemy(),hook={source:me.parts[1]};me.harpoon=hook;latchHarpoon(hook,b,b.parts[2]);away.t=.999;travel(1/hz);
  assert.equal(away.type,'deck');grapple();assert.equal(away.type,'line');away.t=.001;travel(1/hz);assert.equal(away,null)
 });
+function crewTrial(){
+ blueprint();
+ const s=qaBoat(0,1000,1000,plan.slice(0,25));
+ qaReset(s,qaBoat(1,1800,1800));
+ clock=0;armed=false;world.warmup=world.classic=true;manDeck(s);
+ advanceCrew(s,600);
+ return s
+}
+function advanceCrew(s,n){
+ for(let i=0;i<n;i++){clock+=1/hz;handsTick(s,1/hz)}
+}
+test('Auto-built helm is reachable and turns both ways without straight-line drift',()=>{
+ for(const key of ['a','w','d']){
+  const s=crewTrial();
+  keys.add('s');for(let i=0;i<23;i++)walk(1/hz);keys.clear();
+  assert.equal(nearbyStation(),s.seat);interact();assert(helm);
+  keys.add(key);
+  for(let i=0;i<90;i++){clock+=1/hz;drive(s,1/hz)}
+  if(key==='w'){close(s.a,0);assert(s.y<780)}
+  else assert(s.a/deg*(key==='a'?-1:1)>50)
+ }
+});
+test('A repair takes time, is interrupted by damage and spends nothing on cancellation',()=>{
+ const s=crewTrial(),p=s.parts.find(p=>p.k===1);
+ s.botBuildAt=Infinity;
+ const balance=s.wallet;
+ damage(s,p,2);advanceCrew(s,165);assert.equal(s.repairJob?.part,p);close(p.h,2);
+ damage(s,p,.1);advanceCrew(s,1);assert(!s.repairJob);close(s.wallet,balance);
+ advanceCrew(s,145);close(p.h,1.9);advanceCrew(s,80);
+ assert(p.h>1.9&&p.h<=2.38);assert(s.wallet<balance);
+});
+test('Sustained fire holds off repair and rebuilding',()=>{
+ const s=crewTrial(),p=s.parts.find(p=>p.k===2),gun=s.parts.find(p=>p.k===4);
+ damage(s,gun,999);
+ for(let i=0;i<12;i++){damage(s,p,.1);advanceCrew(s,hz)}
+ close(p.h,2.8);
+ assert(!s.parts.some(q=>q.x===gun.x&&q.y===gun.y))
+});
+test('Only one engineer repairs and the Nexus takes priority over an equally damaged floor',()=>{
+ const s=crewTrial(),core=s.parts.find(p=>!p.k),floor=s.parts.find(p=>p.k===1);
+ damage(s,core,4);damage(s,floor,2);clock+=9;
+ coordinate(s,round(clock*hz));
+ assert.equal(s.repairJob.part,core);
+ assert.equal(s.hands.filter(h=>h.repair&&h.busy>clock).length,1)
+});
 globalThis.failureCount=failures;
 `,
   sandbox,

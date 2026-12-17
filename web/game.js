@@ -185,6 +185,19 @@ function drawShip(parts, id) {
       ctx.save();
       ctx.translate(p.x * 20, p.y * 20);
       sprite(p.k, colors[id], p.h / hp[p.k], p, id);
+      if (
+        id === me.id &&
+        p === me.seat &&
+        mode === 'battle' &&
+        !helm &&
+        !away &&
+        !inventory &&
+        (world.warmup || nearbyStation() === p)
+      ) {
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = '#ffdc70';
+        ctx.strokeRect(-9, -9, 18, 18);
+      }
       if (p.flash > clock) rect(-10, -10, 20, 20, '#fff6b04d');
       ctx.restore();
     }
@@ -925,7 +938,9 @@ function hud() {
     'title',
     world.name +
       '  ·  5 bots per team  ·  ' +
-      (me.manualCrew ? 'Defense' : 'Building $' + me.wallet) +
+      (me.manualCrew
+        ? 'Defense'
+        : (me.repairJob ? 'Repairing' : me.inCombat ? 'Fighting' : 'Crew') + ' $' + me.wallet) +
       ' [J]  ·  ' +
       (world.warmup
         ? 'Build phase · ' + Math.ceil(151 - clock) + ' s'
@@ -949,7 +964,11 @@ function hud() {
         : time < until
           ? notice
           : world.warmup && !showMap
-            ? 'B to build · Your crew responds to nearby enemies'
+            ? me.seat && !helm && !away && !inventory
+              ? 'Gold outline: helm · Walk to it and press E to steer'
+              : helm
+                ? 'W/S thrust · A/D steer · E leave helm'
+                : 'B to build · Your crew responds to nearby enemies'
             : me.alive && me.alertUntil > clock
               ? 'Nexus under attack!'
               : '',
@@ -1469,7 +1488,7 @@ function pause() {
   if (!$('modal').open)
     dialog(
       'Shiprekt · Paused',
-      'Defend the blue Nexus and destroy the red one. You start with 10,000 coins. Each side has five bots. Each bot contributes 325 coins to construction, for a total of 1,625 per team. J switches between defense and automatic construction. Allied bots use their own funds. Crew members patrol and shoot independently. During preparation, install the helm and propellers. Weapons are available from the start. Combat starts when someone fires or an enemy draws near.\n\nUse WASD to move. Hold left click on a nearby part to break it, or aim at an opponent to punch. Right-click to fire the pistol, even in water. Three shots kill a shark. Press E near a helm, heavy machine gun, flak turret or harpoon to use it. Press E again to exit.\n\nAt the helm, W/S controls power and A/D turns. Shift + A/D moves the ship sideways if it has side propellers. Aim ahead of the weapon, then left-click for machine guns or right-click for the cannon. Space fires straight ahead.\n\nG cycles through deck tools. T opens local chat, Y opens team chat, and H opens emojis. Keys 1–9 send reactions. E operates turrets. V activates the repulsor, X arms a bomb, and C releases couplings. To launch a torpedo, attach a coupling to the hull, an engine to the coupling, and a bomb in front of the engine. The coupling must be the module’s only connection to the ship. B opens the shop. Choose a part and left-click to place it. R or right-click rotates it. A new part is purchased automatically. B returns the part you’re holding. Shift + B opens the expanded shipyard. Place propellers away from the center to turn. F launches the harpoon. Q jumps into the water. Swim to an open deck or press E near the edge to climb aboard. M shows the map. Scroll to zoom.\n\nTo change the map or ship, select your options and choose New match to restart.',
+      'Defend the blue Nexus and destroy the red one. You start with 10,000 coins. Each side has five bots. Each bot contributes 325 coins to construction, for a total of 1,625 per team. J switches between defense and automatic construction. Allied bots use their own funds. Crew members patrol and shoot independently. Your crew installs the helm at the stern and pairs the turning engines. Walk aft and press E to steer. Incoming fire interrupts repairs. Weapons are available from the start. Combat starts when someone fires or an enemy draws near.\n\nUse WASD to move. Hold left click on a nearby part to break it, or aim at an opponent to punch. Right-click to fire the pistol, even in water. Three shots kill a shark. Press E near a helm, heavy machine gun, flak turret or harpoon to use it. Press E again to exit.\n\nAt the helm, W/S controls power and A/D turns. Shift + A/D moves the ship sideways if it has side propellers. Aim ahead of the weapon, then left-click for machine guns or right-click for the cannon. Space fires straight ahead.\n\nG cycles through deck tools. T opens local chat, Y opens team chat, and H opens emojis. Keys 1–9 send reactions. E operates turrets. V activates the repulsor, X arms a bomb, and C releases couplings. To launch a torpedo, attach a coupling to the hull, an engine to the coupling, and a bomb in front of the engine. The coupling must be the module’s only connection to the ship. B opens the shop. Choose a part and left-click to place it. R or right-click rotates it. A new part is purchased automatically. B returns the part you’re holding. Shift + B opens the expanded shipyard. Place propellers away from the center to turn. F launches the harpoon. Q jumps into the water. Swim to an open deck or press E near the edge to climb aboard. M shows the map. Scroll to zoom.\n\nTo change the map or ship, select your options and choose New match to restart.',
     );
 }
 $('propulsion').onchange = () => {
@@ -3244,8 +3263,12 @@ function shoot(s, cannon = false, turret = null, crewAim = null) {
     spec = weapons[kind];
   const gunList = turret ? [turret] : s.parts.filter((p) => p.k === kind);
   if (cannon && tick <= (s.cannonTick ?? -Infinity) + 15) return;
+  const automatic = s !== me || crewAim !== null || (turret && sailor.mount !== turret);
   const ready = gunList.filter(
-    (p) => gunReady(p, tick) && (turret || cos((p.rot * PI) / 2 - aim) > cos(40 * deg)),
+    (p) =>
+      gunReady(p, tick) &&
+      !(automatic && p.heat > 4.35) &&
+      (turret || cos((p.rot * PI) / 2 - aim) > cos(40 * deg)),
   );
   const cycle = s.cannonIndex || 0;
   let fired = false;
@@ -3521,6 +3544,8 @@ function damage(s, p, amount = 1, attacker = null) {
   const pos = point(s, p.x * 20, p.y * 20);
   if (amount > 0) {
     p.flash = clock + 0.075;
+    p.lastDamage = clock;
+    s.lastDamage = clock;
     if (p.k === 3 || p.k === 15) hitMotor(s, p, amount);
     if (p.k === 20 && p.critical > clock) return;
     if (!p.k && attacker && attacker !== s) {
@@ -3550,6 +3575,7 @@ function damage(s, p, amount = 1, attacker = null) {
   const kept = new Set(left),
     loose = s.parts.filter((b) => b !== p && !kept.has(b));
   for (const b of [p, ...loose.slice(0, 40)]) scatter(point(s, b.x * 20, b.y * 20), 12, '#71391b', 160);
+  if (s.hands) s.rebuildAfter = clock + 7;
   fracture(s, loose, !left.length);
   s.parts = left;
   s.alive = left.length > 0;
@@ -3922,7 +3948,7 @@ function botClearGunLanes(s, p) {
 
 function botMotorRoles(s) {
   return [
-    s.motors.some((p) => Math.abs(p.motor.back) > 0),
+    s.motors.some((p) => p.motor.back > 0),
     s.motors.some((p) => p.motor.turn === 1),
     s.motors.some((p) => p.motor.turn === -1),
   ];
@@ -3992,14 +4018,34 @@ function botRepairChoice(s, core, essential) {
   );
 }
 
-function botRepairPart(s, p) {
+// One engineer commits to a job. New hits invalidate the work before any gold is spent.
+function repairAllowed(p) {
+  return (
+    !p.critical &&
+    !p.fuse &&
+    !p.pulseAt &&
+    p.h > 0 &&
+    p.h < hp[p.k] - 0.001 &&
+    !(p.manualUntil > clock || p.cutUntil > clock || p.serviced > clock) &&
+    clock - (p.lastDamage ?? -Infinity) >= (p.k ? 5 : 8)
+  );
+}
+function botRepairPart(s, p, completing = false) {
+  if (!repairAllowed(p)) return false;
   const price = p.k === 12 ? 1 : max(1, cost[p.k]);
-  const heal = hp[p.k] * (p.k ? (5 + price * 0.04) / price : 0.01);
+  const heal = hp[p.k] * (p.k ? min(0.12, (5 + price * 0.04) / price) : 0.01);
   const progress = min(p.h, p.toolReclaim ?? p.h);
   const repaired = min(hp[p.k], progress + heal);
   const fee = repaired > p.h + 1e-6 ? (p.k ? Math.floor((5 + price * 0.04) * 0.5) : 10) : 0;
-  if (fee > s.wallet || !workCrew(s, p, true)) return false;
-  p.serviced = clock + 14 / hz;
+  if (fee > s.wallet) return false;
+  if (s.hands && !completing) {
+    if (s.repairJob) return false;
+    const hand = workCrew(s, p, true);
+    if (!hand) return false;
+    s.repairJob = { hand, part: p, finish: hand.busy };
+    return true;
+  }
+  p.serviced = clock + (p.k ? 1.5 : 4);
   p.toolReclaim = repaired;
   if (fee) {
     p.h = min(hp[p.k], p.h + heal);
@@ -4015,7 +4061,7 @@ function botBuildTick(s) {
   if (!s.alive || s.critical || (s.hands ? !s.hands.some((h) => h.health) : !crewAlive(s))) return;
   const tick = round(clock * hz);
   if (tick < (s.botBuildAt ?? 0)) return;
-  s.botBuildAt = tick + 23;
+  s.botBuildAt = tick + (s.inCombat ? 135 : 23);
   const core = s.parts.find((p) => p.k === 0);
   if (!core || s.wallet <= 0) return;
   layout(s);
@@ -4043,14 +4089,23 @@ function botBuildTick(s) {
       3,
       (p) => {
         if (lateral && Math.sign(side(p)) !== Math.sign(lateral)) return Infinity;
-        return Math.abs(side(p) - lateral) * 3 + Math.abs(rear(p) - 3) * 2;
+        return role === 1 || role === 2
+          ? Math.abs(side(p) - Math.sign(lateral) * 3) + Math.abs(rear(p)) * 5
+          : Math.abs(side(p) - lateral) * 3 + Math.abs(rear(p) - 3) * 2;
       },
       role,
     );
   const gun = (kind) =>
     pick(kind, (p) => (rear(p) < 0 ? Math.abs(side(p)) * 3 + Math.abs(rear(p) + 3) : Infinity));
   let added;
-  if (!s.seat) added = pick(7, (p) => Math.abs(side(p)) * 4 + Math.abs(rear(p) - 3));
+  // Keep the helm reachable from the center and put paired thrusters on the beam.
+  if (!s.seat)
+    added = pick(7, (p) => {
+      const reachable = botGridSides.some(([x, y]) =>
+        s.parts.some((q) => q.x === p.x + x && q.y === p.y + y && !isHull(q)),
+      );
+      return reachable ? Math.abs(side(p)) * 4 + Math.abs(rear(p) - 3) : Infinity;
+    });
   else if (!hasDrive) added = engine(0, 0);
   else if (gunReady || s.wallet >= cost[3] + cost[4]) {
     if (!hasLeft) added = engine(-2, 1);
@@ -4065,15 +4120,42 @@ function botBuildTick(s) {
     s.botBuildAt = tick + 15;
     return;
   }
+  // Use measured torque instead of counting propellers. A reversed outer pair
+  // lets the bow swing without pushing a turning ship straight into the target.
+  if (!added && !essential && s.hands && s.wallet >= cost[3] + 200) {
+    const thrust = [0, 0];
+    for (const m of s.motors) {
+      const { turn, torque } = m.motor;
+      if (turn) thrust[turn > 0 ? 1 : 0] += Math.abs(torque) * motorScale(m);
+    }
+    const weak = thrust[0] <= thrust[1] ? 0 : 1;
+    if (thrust[weak] < 0.85 && s.motors.length < 9) {
+      const sideWanted = weak === 0 ? -4 : 4;
+      added = botPickPart(
+        s,
+        frontier,
+        3,
+        (rot + 2) % 4,
+        (p) => (side(p) === sideWanted && rear(p) === 0 ? 0 : Infinity),
+        weak === 0 ? 2 : 1,
+      );
+    }
+  }
   if (!added && !essential && s.hands && s.wallet >= cost[6] + 200 && !s.parts.some((p) => p.k === 6))
     added = gun(6);
   if (!added && !essential && s.hands && s.wallet >= cost[13] + 200 && !s.parts.some((p) => p.k === 13))
     added = gun(13);
   if (!added && !essential && s.hands && s.wallet >= cost[3] + 200) {
     const drives = s.motors.filter((m) => m.motor.back > 0);
-    if (drives.length < 5) {
-      const lateral = drives.reduce((sum, m) => sum + side(m), 0) > 0 ? -1 : 1;
-      added = engine(lateral);
+    if (drives.length < 7) {
+      // Restore the missing twin before starting another pair.
+      const lanes = [1, -1, 2, -2].filter((x) => !drives.some((m) => side(m) === x && rear(m) === 3));
+      const paired = (x) => (lanes.includes(-x) ? 1 : 0);
+      lanes.sort((a, b) => paired(a) - paired(b));
+      for (const lane of lanes) {
+        added = pick(3, (p) => (rear(p) === 3 && side(p) === lane ? 0 : Infinity));
+        if (added) break;
+      }
     }
   }
   if (!added && !essential) {
@@ -4133,23 +4215,65 @@ function drive(s, dt) {
       propel(s, 0, 0, false, false);
       return;
     }
-    const bearing = atan2(target.x - s.x, s.y - target.y) - s.a - s.seatAngle;
-    const diff =
-      botHeading(s, target) - s.a - s.seatAngle + (s.botRouteBlocked ? 0 : 0.073 * sin(clock * 1.7 + s.id));
+    const range = dist(target);
+    const route = botHeading(s, target);
+    const gun =
+      s.parts.find((p) => p.k === 4 && p.ammo && !p.hot) || s.parts.find((p) => p.k === 6 && p.ammo);
+    const lead = min(0.65, range / ((gun?.k === 6 ? 15 : 25) * V));
+    const dx = target.x - s.x,
+      dy = target.y - s.y;
+    const intercept = atan2(
+      dx + (target.vx - (gun?.k === 6 ? s.vx : 0)) * lead,
+      -dy - (target.vy - (gun?.k === 6 ? s.vy : 0)) * lead,
+    );
+    const bearing = intercept - s.a - s.seatAngle;
+    const closing = ((target.vx - s.vx) * dx + (target.vy - s.vy) * dy) / max(1, range);
+    const predictedRange = range + closing * 0.85;
+    // Commit to a brief change of angle after taking fire, then re-acquire.
+    if (s.botNavigating || range > 530) s.evadeUntil = 0;
+    else if (clock >= (s.tacticsAt || 0)) {
+      s.tacticsAt = clock + 0.3;
+      if (
+        clock >= (s.evadeReady || 0) &&
+        clock - s.lastDamage < 1.6 &&
+        range > 225 &&
+        (!gun || s.alertUntil > clock || s.rebuildAfter > clock)
+      ) {
+        const field = botField(world);
+        const first = cos(target.a - intercept) > 0 ? 1 : -1;
+        for (const side of [first, -first]) {
+          const a = intercept + side * 1.1;
+          if (
+            !botWaterLine(
+              field,
+              s.x,
+              s.y,
+              s.x + sin(a) * 200,
+              s.y - cos(a) * 200,
+              Math.ceil((s.radius + 65) / 2),
+            )
+          )
+            continue;
+          s.evadeAngle = a;
+          s.evadeUntil = clock + 2.6;
+          s.evadeReady = clock + 11;
+          break;
+        }
+      }
+    }
+    const evading = clock < s.evadeUntil;
+    const desired = evading ? s.evadeAngle : !s.botNavigating && range < 650 ? intercept : route;
+    const diff = desired - s.a - s.seatAngle;
     const angle = atan2(sin(diff), cos(diff));
+    // Angular drag is 4% per tick. Counter-steer before the bow crosses the aim line.
+    const correction = angle - s.steer * 0.52;
     turn =
-      !s.botRouteBlocked && Math.abs(angle + s.steer * 0.68) > 0.048 ? Math.sign(angle + s.steer * 0.68) : 0;
-    throttle =
-      s.botRouteBlocked || s.botBraking || Math.abs(angle) > 0.9
-        ? 0
-        : s.botNavigating
-          ? 1
-          : dist(target) > 335
-            ? 1
-            : dist(target) < 210
-              ? -1
-              : 0;
-    firing = cos(bearing) > cos(0.155) && dist(target) < 520 && clock > 1.8;
+      !s.botRouteBlocked && Math.abs(correction) > (range < 550 ? 0.035 : 0.065) ? Math.sign(correction) : 0;
+    if (!s.botRouteBlocked && !s.botBraking && Math.abs(angle) < 0.9) {
+      if (evading || s.botNavigating || predictedRange > 335) throttle = 1;
+      else if (predictedRange < 210) throttle = -1;
+    }
+    firing = !s.botRouteBlocked && cos(bearing) > cos(0.13) && range < 520 && clock > 1.8;
   }
   propel(s, turn, throttle, s === me && keys.has('shift'), s === me ? helm : !!s.seat);
   if (!s.alive) return;
@@ -4439,36 +4563,46 @@ function workCrew(s, p, repair) {
   }
   if (!best) return false;
   best.jobs = (best.jobs || 0) + 1;
-  best.busy = clock + (repair ? 15 : 23) / hz;
+  best.busy = clock + (repair ? (s.inCombat ? 2.4 : 1.6) : 23 / hz);
   best.repair = repair;
   best.work = p;
   best.dest = null;
   best.a = atan2(p.x * 20 - best.x, best.y - p.y * 20);
-  return true;
+  return best;
 }
 function coordinate(s, t) {
-  if (!s.alive || s.critical || s.manualCrew) return;
-  if (t >= (s.maintenanceAt || 0)) {
-    s.maintenanceAt = t + 15;
-    const danger = s.parts.filter(
-      (p) =>
-        !p.critical &&
-        !p.fuse &&
-        !p.pulseAt &&
-        p.h > 0 &&
-        p.h < hp[p.k] - 0.001 &&
-        !(p.manualUntil > clock) &&
-        !(p.cutUntil > clock) &&
-        !(p.serviced > clock),
-    );
-    const rank = (p) => (!p.k ? 0 : [3, 7, 15].includes(p.k) ? 1 : isWeapon(p) ? 2 : 3) + p.h / hp[p.k];
-    let jobs = 0;
-    for (const p of danger.sort((a, b) => rank(a) - rank(b))) {
-      if (p.k && s.wallet < 50 && !s.parts.some((q) => q.k === 4)) continue;
-      if (botRepairPart(s, p) && ++jobs === 2) break;
+  if (!s.alive || s.critical) return;
+  if (s.repairJob) {
+    const { hand, part, finish } = s.repairJob;
+    const cancel =
+      s.manualCrew ||
+      !hand.health ||
+      !s.parts.includes(part) ||
+      !repairAllowed(part) ||
+      hypot(hand.x - part.x * 20, hand.y - part.y * 20) > 48 * unit;
+    if (cancel || clock >= finish) {
+      hand.busy = 0;
+      hand.work = null;
+      s.repairJob = null;
+      if (!cancel) botRepairPart(s, part, true);
+      s.maintenanceAt = t + round(hz * (s.inCombat ? 2 : 1));
     }
   }
-  if (s.wallet >= cost[7]) botBuildTick(s);
+  if (s.manualCrew) return;
+  if (t >= (s.maintenanceAt || 0) && !s.repairJob) {
+    s.maintenanceAt = t + 12;
+    const danger = s.parts.filter((p) => repairAllowed(p) && (!s.inCombat || p.h / hp[p.k] < 0.7));
+    const priority = (p) =>
+      0.55 * (1 - p.h / hp[p.k]) +
+      0.45 * (!p.k ? 1 : [3, 7, 15].includes(p.k) ? 0.85 : isWeapon(p) ? 0.6 : 0.2);
+    for (const p of danger.sort((a, b) => priority(b) - priority(a))) {
+      if (p.k && s.wallet < 50 && !s.parts.some((q) => q.k === 4)) continue;
+      if (botRepairPart(s, p)) break;
+    }
+  }
+  const quiet = clock - (s.lastDamage ?? -Infinity) >= 3;
+  const stranded = !s.seat || !s.motors.length;
+  if (s.wallet >= cost[7] && clock >= (s.rebuildAfter ?? 0) && (quiet || stranded)) botBuildTick(s);
 }
 function guardSwimmer(s, h, t, at) {
   if (s !== me || !shark || !away?.pack || away.ashore || h.index !== 2) return false;
@@ -4652,6 +4786,7 @@ function handsTick(s, dt) {
   if (!s.hands || !s.alive) return;
   const enemy = ships.find((b) => b !== s && b.alive);
   const t = round(clock * hz);
+  s.inCombat = armed && !!enemy && hypot(enemy.x - s.x, enemy.y - s.y) < 850 + s.radius + enemy.radius;
   coordinate(s, t);
   if (s.deckShape !== s.parts) {
     s.deckShape = s.parts;
