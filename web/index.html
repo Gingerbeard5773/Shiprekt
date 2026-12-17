@@ -1,0 +1,811 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Shiprekt · Web</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #2964b0;
+      color: #fff;
+      font:
+        bold 13px/1.3 Verdana,
+        sans-serif;
+      user-select: none;
+      touch-action: none;
+      text-shadow:
+        1px 1px #121822,
+        0 1px 2px #121822;
+    }
+    canvas {
+      display: block;
+      image-rendering: pixelated;
+    }
+    #sea {
+      position: fixed;
+      inset: 0;
+      cursor: crosshair;
+    }
+    button,
+    select,
+    dialog,
+    .panel {
+      background: #465450;
+      color: #fff;
+      border: 2px solid #131c22;
+      box-shadow:
+        inset 1px 1px #99a391,
+        inset -2px -2px #273737,
+        0 2px #13263770;
+      font: inherit;
+      text-shadow: inherit;
+    }
+    button,
+    select {
+      cursor: pointer;
+      min-height: 32px;
+      padding: 5px 10px;
+    }
+    button:hover,
+    button:focus-visible,
+    button.active {
+      background: #376e91;
+      color: #ffe998;
+    }
+    button:active {
+      transform: translateY(1px);
+    }
+    [hidden] {
+      display: none !important;
+    }
+    #score {
+      position: fixed;
+      top: 7px;
+      right: 9px;
+      min-width: 170px;
+      padding: 6px 12px 9px;
+      font-size: 12px;
+    }
+    #score strong {
+      display: block;
+      text-align: center;
+      margin-bottom: 3px;
+    }
+    #score div {
+      display: flex;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    #title,
+    #hint,
+    #helmHint {
+      position: fixed;
+      text-align: center;
+      left: 50%;
+      transform: translateX(-50%);
+      white-space: nowrap;
+      pointer-events: none;
+    }
+    #title {
+      top: 12px;
+      color: #e0e8dd;
+      font-size: 12px;
+    }
+    #hint {
+      bottom: 59px;
+      font-size: 12px;
+    }
+    #helmHint {
+      top: 34px;
+      color: #ffe6a4;
+    }
+    #name {
+      position: fixed;
+      left: 13px;
+      top: 5px;
+      font-size: 12px;
+    }
+    header {
+      position: fixed;
+      bottom: 0;
+      left: 15%;
+      display: flex;
+      gap: 4px;
+      height: 48px;
+      align-items: stretch;
+    }
+    header > div {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 22px;
+      background: #1a3e4e;
+      border-top: 2px solid #10242c;
+      box-shadow: inset 0 2px #688188;
+      clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 100%, 0 100%);
+    }
+    #hearts {
+      font-size: 23px;
+      color: #ef5942;
+      letter-spacing: 4px;
+      -webkit-text-stroke: 1px #3b1111;
+    }
+    #hp {
+      color: #8ce7ff;
+    }
+    #coins {
+      color: #ffd272;
+    }
+    #meter {
+      white-space: pre-line;
+      position: fixed;
+      bottom: 8px;
+      left: 10px;
+      font-size: 12px;
+    }
+    aside,
+    nav,
+    #tools,
+    #touch {
+      position: fixed;
+      display: flex;
+      gap: 4px;
+    }
+    aside {
+      right: 10px;
+      top: 112px;
+    }
+    aside button {
+      padding: 4px 8px;
+    }
+    svg {
+      display: block;
+      width: 17px;
+      height: 17px;
+    }
+    nav {
+      right: 10px;
+      bottom: 8px;
+    }
+    nav button {
+      background: #18374bcc;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+    }
+    kbd {
+      color: #ffdc81;
+    }
+    #tools {
+      bottom: 52px;
+      left: 50%;
+      transform: translateX(-50%);
+      flex-direction: column;
+      gap: 6px;
+      width: max-content;
+      max-width: calc(100vw - 16px);
+      padding: 7px;
+    }
+    #parts {
+      display: flex;
+      gap: 3px;
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      touch-action: pan-x;
+      scrollbar-color: #809780 #2d4142;
+      scrollbar-width: thin;
+    }
+    #parts button {
+      flex: 0 0 64px;
+      display: grid;
+      grid-template-rows: 30px auto auto;
+      justify-items: center;
+      gap: 2px;
+      min-width: 0;
+      background: #65735f;
+      font-size: 10px;
+      padding: 3px 4px;
+      line-height: 1.15;
+    }
+    #parts button:hover,
+    #parts button.active,
+    #buildActions button.active {
+      background: #356e99;
+      color: #ffe998;
+    }
+    #parts button:focus-visible,
+    #buildActions button:focus-visible {
+      outline: 2px solid #ffe998;
+      outline-offset: -3px;
+    }
+    #parts button .price {
+      color: #ffdc81;
+    }
+    #parts canvas {
+      width: 32px;
+      height: 32px;
+    }
+    #buildActions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 4px;
+    }
+    #buildActions button {
+      min-height: 32px;
+      padding: 4px 8px;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+    #buildActions #go {
+      margin-left: auto;
+      background: #205076;
+    }
+    #buildStatus {
+      white-space: pre-line;
+      min-height: 2.6em;
+      padding: 0 2px;
+      color: #fff4d8;
+      font-size: 11px;
+    }
+    #buildStatus.invalid {
+      color: #ffb598;
+    }
+    body.building {
+      touch-action: auto;
+    }
+    #sea {
+      touch-action: none;
+    }
+    body.building #hint,
+    body.building #title,
+    body.building #helmHint,
+    body.building #meter {
+      display: none;
+    }
+    #touch {
+      bottom: 72px;
+      left: 10px;
+      right: 10px;
+    }
+    #touch button:last-child {
+      margin-left: auto;
+    }
+    dialog {
+      padding: 20px 24px;
+      width: min(520px, 94vw);
+      max-height: 92vh;
+      overflow: auto;
+      line-height: 1.55;
+      background: #324443;
+    }
+    dialog::backdrop {
+      background: #0213228c;
+    }
+    dialog p {
+      white-space: pre-line;
+      font-weight: 500;
+    }
+    h2 {
+      margin: 0;
+      color: #ffe5a0;
+    }
+    label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin: 8px 0;
+    }
+    #again {
+      background: #28668b;
+    }
+    #restart {
+      float: right;
+    }
+    details {
+      margin-top: 16px;
+      font-size: 11px;
+      color: #d4dfd4;
+    }
+    summary {
+      cursor: pointer;
+    }
+    @media (max-width: 1040px) {
+      header {
+        left: 6px;
+        height: 40px;
+      }
+      header > div {
+        gap: 5px;
+        padding: 2px 12px;
+      }
+      #meter {
+        bottom: 43px;
+      }
+      #hint {
+        bottom: 75px;
+      }
+      nav button {
+        font-size: 11px;
+        padding: 4px 6px;
+      }
+    }
+    @media (max-width: 760px) {
+      #score {
+        font-size: 10px;
+        min-width: 112px;
+        padding: 4px 6px;
+      }
+      aside {
+        top: 95px;
+      }
+      #title {
+        top: 116px;
+        font-size: 10px;
+      }
+      #helmHint {
+        top: 138px;
+        font-size: 11px;
+      }
+      nav {
+        bottom: 45px;
+        right: 50%;
+        transform: translateX(50%);
+      }
+      header {
+        left: 50%;
+        transform: translateX(-50%);
+        font-size: 11px;
+        white-space: nowrap;
+      }
+      #meter {
+        bottom: 79px;
+        font-size: 10px;
+      }
+      #hint {
+        display: none;
+      }
+      kbd {
+        display: none;
+      }
+      #touch {
+        bottom: 100px;
+      }
+      #hearts {
+        font-size: 15px;
+      }
+    }
+    @media (max-height: 500px) {
+      #hint,
+      #title {
+        display: none;
+      }
+      #touch {
+        pointer-events: none;
+      }
+      #touch button {
+        pointer-events: auto;
+      }
+    }
+
+    @media (max-width: 760px) {
+      #tools {
+        width: calc(100vw - 16px);
+        bottom: 46px;
+      }
+      #buildActions button {
+        padding: 4px;
+        font-size: 10px;
+      }
+      #buildStatus {
+        font-size: 10px;
+      }
+    }
+    @media (max-height: 500px) {
+      #tools {
+        bottom: 44px;
+      }
+      #parts button {
+        grid-template-rows: 23px auto auto;
+      }
+      #parts canvas {
+        width: 24px;
+        height: 24px;
+      }
+    }
+    #controls {
+      align-items: flex-end;
+    }
+    #deckTools > summary {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 46px;
+    }
+    @media (min-width: 761px) and (max-width: 1120px) {
+      header {
+        left: 6px;
+        transform: none;
+      }
+      #meter {
+        bottom: 51px;
+      }
+      nav button,
+      #deckTools > summary {
+        font-size: 11px;
+        padding: 4px;
+        min-width: 0;
+      }
+    }
+    @media (max-width: 850px) {
+      nav {
+        bottom: 52px;
+        right: 50%;
+        transform: translateX(50%);
+      }
+      #hint {
+        bottom: 106px;
+      }
+      #deckTools > summary {
+        height: 34px;
+        font-size: 10px;
+      }
+      #deckTools > div {
+        left: 0;
+        right: auto !important;
+      }
+    }
+    @media (max-width: 520px) {
+      nav {
+        width: 98vw;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      nav button,
+      #deckTools > summary {
+        height: 30px;
+        font-size: 10px;
+        padding: 2px !important;
+      }
+      #touch {
+        bottom: 126px;
+      }
+      #meter {
+        display: none;
+      }
+    }
+    #score .nexusBar {
+      height: 4px;
+      background: #1a2829;
+      margin: 2px 0 4px;
+      box-shadow: 0 1px #76847d;
+    }
+    .nexusBar i {
+      height: 4px;
+      display: block;
+      transition: width 0.14s linear;
+    }
+    #instant {
+      margin: auto 4px;
+      color: #b9ebc6;
+      font-size: 11px;
+    }
+    @media (max-width: 500px) {
+      #instant {
+        display: none;
+      }
+    }
+    @media (min-width: 790px) and (min-height: 690px) {
+      #parts {
+        display: grid;
+        grid-template-columns: repeat(12, min(7.7vw, 64px));
+      }
+      #parts button {
+        min-height: 75px;
+      }
+    }
+    @media (max-width: 760px) {
+      #score {
+        min-width: 130px;
+      }
+      aside {
+        top: 105px;
+      }
+      #title {
+        top: 150px;
+      }
+      #helmHint {
+        top: 168px;
+        font-size: 10px;
+      }
+    }
+    #radio {
+      position: fixed;
+      left: 10px;
+      bottom: 78px;
+      width: min(330px, 94vw);
+      z-index: 5;
+      pointer-events: none;
+      font-size: 12px;
+    }
+    #radio button,
+    #radio input,
+    #radio.open #log {
+      pointer-events: auto;
+    }
+    #radio button {
+      min-height: 26px;
+      padding: 3px 7px;
+      font-size: 11px;
+    }
+    #radio #log {
+      max-height: 145px;
+      overflow: hidden;
+      padding: 5px 8px;
+      background: #102338ba;
+      overflow-wrap: anywhere;
+      line-height: 1.55;
+      margin-bottom: 4px;
+    }
+    #radio.open #log {
+      overflow-y: auto;
+      user-select: text;
+      touch-action: pan-y;
+    }
+    #log b {
+      color: #86d9ff;
+    }
+    #log .bot b {
+      color: #ffdc81;
+    }
+    #compose {
+      display: flex;
+      align-items: center;
+      background: #122635;
+      padding: 4px;
+      gap: 4px;
+      margin-bottom: 4px;
+    }
+    #say {
+      user-select: text;
+      min-width: 0;
+      flex: 1;
+      background: #e6d9bb;
+      color: #162831;
+      border: 0;
+      padding: 7px;
+      font: inherit;
+    }
+    #emotes {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 260px;
+      height: 260px;
+      border-radius: 50%;
+      z-index: 7;
+      background: #112837df;
+      border: 2px solid #9fae99;
+    }
+    #emotes button {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      padding: 3px;
+      font-size: 23px;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+    }
+    #emotes button:hover {
+      border-color: #ffdc81;
+    }
+    #emoteLabel {
+      position: absolute;
+      top: 44%;
+      width: 100%;
+      text-align: center;
+      pointer-events: none;
+    }
+    #emotes canvas {
+      image-rendering: pixelated;
+    }
+    #shopHead {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 1px 5px 5px;
+      font-size: 14px;
+    }
+    #shopHead span {
+      color: #ffdc81;
+    }
+    #tools.inventory {
+      bottom: auto;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 6;
+      max-height: 95vh;
+      overflow: auto;
+      touch-action: pan-y;
+    }
+    #tools.inventory #parts {
+      display: grid;
+      grid-template-columns: repeat(8, min(10.9vw, 71px));
+      overflow: visible;
+    }
+    #tools.inventory #parts button {
+      min-height: 72px;
+      overflow-wrap: anywhere;
+    }
+    #tools.inventory #buildActions {
+      display: none;
+    }
+    #tools.inventory #buildStatus {
+      font-size: 11px;
+      min-height: 20px;
+      white-space: normal;
+    }
+    #tools.inventory #parts button:disabled {
+      opacity: 0.55;
+    }
+    body.building #radio {
+      display: none;
+    }
+    @media (max-width: 650px) {
+      #tools.inventory #parts {
+        grid-template-columns: repeat(4, 20vw);
+      }
+      #tools.inventory {
+        height: 80vh;
+      }
+      #radio {
+        bottom: 134px;
+        width: 230px;
+      }
+      #radio #log {
+        max-height: 86px;
+      }
+      #title {
+        max-width: 95vw;
+        white-space: normal;
+      }
+    }
+    #log:empty {
+      display: none;
+    }
+    @media (max-width: 760px) {
+      #title,
+      #helmHint {
+        width: 96vw;
+        white-space: normal;
+        text-align: center;
+        line-height: 14px;
+      }
+      #title {
+        top: 146px;
+      }
+      #helmHint {
+        top: 177px;
+      }
+      #tools.inventory #parts {
+        justify-content: center;
+      }
+    }
+  </style>
+  <canvas id="sea"></canvas>
+  <section id="radio" aria-label="Local chat">
+    <div id="log" role="log" hidden></div>
+    <div id="compose" hidden>
+      <button id="channel">Global</button
+      ><input id="say" aria-label="Message" maxlength="160" autocomplete="off" /><button id="sendChat">
+        Send
+      </button>
+    </div>
+    <button id="globalChat">Chat <kbd>T</kbd></button> <button id="teamChat">Team <kbd>Y</kbd></button>
+    <button id="turnHand" hidden>Rotate</button> <button id="emoteKey">Emojis <kbd>H</kbd></button>
+  </section>
+  <div id="emotes" aria-label="Emojis" hidden><span id="emoteLabel">Emojis</span></div>
+  <div id="name">Shiprekt</div>
+  <div id="title"></div>
+  <div id="helmHint"></div>
+  <div class="panel" id="score"></div>
+  <header>
+    <div id="hearts">♥♥</div>
+    <div>
+      <canvas id="core" width="32" height="32"></canvas><span id="hp"></span
+      ><canvas id="star" width="28" height="28"></canvas><canvas id="cash" width="30" height="30"></canvas
+      ><span id="coins"></span><span id="ammo"></span>
+    </div>
+  </header>
+  <div id="meter"></div>
+  <aside>
+    <button id="mapKey">Map</button><button id="sound" aria-label="Sound"></button
+    ><button id="help" aria-label="Pause and maps">☰</button>
+  </aside>
+  <div id="hint"></div>
+  <nav id="controls">
+    <button id="helm"></button><button id="rope"></button><button id="dive">Jump <kbd>Q</kbd></button
+    ><button id="build">Build <kbd>B</kbd></button>
+  </nav>
+  <section id="tools" class="panel" aria-label="Shipyard" hidden>
+    <div id="shopHead" hidden>
+      Components <span id="shopCash"></span><button id="closeShop">Close · Esc</button>
+    </div>
+    <div id="parts" role="group" aria-label="Ship components"></div>
+    <div id="buildActions">
+      <button id="rotate" aria-keyshortcuts="R">Rotate 0° <kbd>R</kbd></button>
+      <button id="removePart" data-part="5" aria-keyshortcuts="Delete">Remove</button>
+      <button id="repairPart" data-part="-1" aria-keyshortcuts="T">Repair</button>
+      <span id="instant">Auto-save · Wheel to zoom · Shift + drag to pan</span>
+      <button id="go" aria-keyshortcuts="B Escape">Close <kbd>B</kbd></button>
+    </div>
+    <div id="buildStatus" aria-live="polite"></div>
+  </section>
+  <div id="touch" hidden>
+    <button data-key="a">◀</button><button data-key="w">▲</button><button data-key="s">▼</button
+    ><button data-key="d">▶</button><button data-key=" ">Fire</button>
+  </div>
+  <dialog id="modal">
+    <h2 id="heading"></h2>
+    <p id="details"></p>
+    <label
+      >Map
+      <select id="maps"></select
+    ></label>
+    <label
+      >Propulsion
+      <select id="propulsion">
+        <option value="fast">Fast · 2.4×</option>
+        <option value="classic" selected>Original mod · 1×</option>
+      </select></label
+    >
+    <label
+      >Starting ship
+      <select id="kit">
+        <option value="base" selected>Original Nexus · 5 × 5</option>
+        <option value="ready">Equipped duel</option>
+      </select></label
+    >
+    <button id="skip" hidden>Start battle</button> <button id="again">Resume</button
+    ><button id="restart">New match</button>
+    <details>
+      <summary>Shiprekt · Credits and web edition</summary>
+      <p>
+        A browser rewrite of the King Arthur’s Gold mod at revision a3b292f. Local match with five bots per
+        team, including the red captain. Press E beside a turret to take control, X to arm the nearest bomb or
+        C to release the couplings. Pick the original 5 × 5 Nexus to build from scratch or start with an
+        equipped ship.
+      </p>
+      <div id="credits">
+        <ul>
+          <li><b>MM</b> - Creator</li>
+          <li><b>Geti</b> - Creator</li>
+          <li><b>Strathos</b> - Creator</li>
+          <li><b>Chrispin</b> - Creator</li>
+          <li><b>Gingerbeard</b> - Maintainer, Scripting</li>
+          <li><b>GoldenGuy</b> - Scripting, Russian Translator</li>
+          <li><b>Skinney</b> - Spriting</li>
+          <li><b>fzzle</b> - Scripting</li>
+          <li><b>Darkslayer</b> - Scripting</li>
+          <li><b>Daskew</b> - Mapper</li>
+          <li><b>Moz</b> - Portuguese Translator</li>
+          <li><b>Space Luke</b> - Polish Translator</li>
+          <li><b>Nova</b> - French Translator</li>
+          <li><b>Gizmodious</b> - French Translator</li>
+          <li><b>Sheepo</b> - Spanish Translator</li>
+          <li><b>Vamist</b> - Scripting</li>
+          <li><b>sinecura</b> - Spriting</li>
+        </ul>
+      </div>
+    </details>
+  </dialog>
+  <script src="assets.js"></script>
+  <script src="game.js"></script>
+</html>
